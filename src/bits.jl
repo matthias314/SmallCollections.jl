@@ -8,7 +8,20 @@ For `Bool` the function returns `1`.
 See also `Base.sizeof`.
 """
 bitsize(::T) where T = bitsize(T)
-bitsize(::Type{T}) where T = 8*sizeof(T)
+
+if VERSION < v"1.14-"
+    bitsize(::Type{T}) where T = 8*sizeof(T)
+else
+    function bitsize(::Type{T}) where T
+        if isprimitivetype(T)
+            bitsizeof(T)
+        else
+            @assert isstructtype(T) && fieldcount(T) == 1
+            bitsize(fieldtype(T, 1))
+        end
+    end
+end
+
 bitsize(::Type{Bool}) = 1
 
 llvm_type(::Type{Float16}) = "half"
