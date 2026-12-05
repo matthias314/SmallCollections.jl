@@ -145,6 +145,47 @@ See also [`$(@__MODULE__).blsi`](@ref), [`$(@__MODULE__).blsr`](@ref).
 """
 blsmsk(x::Integer) = x ⊻ (x-one(x))
 
+if VERSION > v"1.14-"
+    @generated function pdep_uint(x::U, y::U) where U <: Unsigned
+        llvm_pdep = string("llvm.pdep.i", bitsize(U))
+        quote
+            ccall(($llvm_pdep,), llvmcall, U, (U, U), x, y)
+        end
+    end
+elseif @isdefined pdep_uint
+    function pdep_uint(x::U, y::U) where U <: Unsigned
+        a = zero(U)
+        while !iszero(y)
+            b = blsi(y)
+            a |= b & -(isodd(x) % U)
+            y ⊻= b
+            x >>>= 1
+        end
+        a
+    end
+end
+
+if VERSION > v"1.14-"
+    @generated function pext_uint(x::U, y::U) where U <: Unsigned
+        llvm_pext = string("llvm.pext.i", bitsize(U))
+        quote
+            ccall(($llvm_pext,), llvmcall, U, (U, U), x, y)
+        end
+    end
+elseif @isdefined pext_uint
+    function pext_uint(x::U, y::U) where U <: Unsigned
+        a = zero(y)
+        c = one(y)
+        while !iszero(y)
+            b = blsi(y)
+            y ⊻= b
+            a |= ifelse(iszero(b & x), zero(c), c)
+            c <<= 1
+        end
+        a
+    end
+end
+
 """
     $(@__MODULE__).pdep(x::Unsigned, y::U) where U <: Unsigned -> U
 
@@ -153,24 +194,24 @@ of `x` (in order) and returns the result. The remaining bits of `x` are ignored.
 
 On `x86_64` and `i686` machines, this function uses the corresponding instruction from the
 [BMI2](https://en.wikipedia.org/wiki/X86_Bit_manipulation_instruction_set#BMI2) instruction set
-if possible. Without hardware support it is much slower.
+if possible. Efficient instructions may also exist for `aarch64` and `riscv64` architectures.
+Without hardware support this function is much slower.
 """
 function pdep(x::Unsigned, y::U) where U <: Unsigned
-    if HAS_PEXT && ispow2(bitsize(U))
-        V = uinttype(Val(bitsize(U) ÷ 2))
+    @inline
+    N = bitsize(U)
+    if N <= bitsize(UInt)
+        pdep_uint(x % U, y)
+    elseif ispow2(N)
+        V = uinttype(Val(N ÷ 2))
         y_lo, y_hi = reinterpret(Tuple{V, V}, y)
         x_lo = x % V
         x_hi = (x >> count_ones(y_lo)) % V
-        return reinterpret(U, (pdep(x_lo, y_lo), pdep(x_hi, y_hi)))
+        reinterpret(U, (pdep(x_lo, y_lo), pdep(x_hi, y_hi)))
+    else
+        V = uinttype(Val(N))
+        pdep(x % V, y % V) % U
     end
-    a = zero(U)
-    while !iszero(y)
-        b = blsi(y)
-        a |= b & -(isodd(x) % U)
-        y ⊻= b
-        x >>>= 1
-    end
-    a
 end
 
 """
@@ -181,25 +222,24 @@ the higher bits are set to `0`.
 
 On `x86_64` and `i686` machines, this function uses the corresponding instruction from the
 [BMI2](https://en.wikipedia.org/wiki/X86_Bit_manipulation_instruction_set#BMI2) instruction set
-if possible. Without hardware support it is much slower.
+if possible. Efficient instructions may also exist for `aarch64` and `riscv64` architectures.
+Without hardware support this function is much slower.
 """
 function pext(x::Unsigned, y::U) where U <: Unsigned
-    if HAS_PEXT && ispow2(bitsize(U))
+    @inline
+    N = bitsize(U)
+    if N <= bitsize(UInt)
+        pext_uint(x % U, y)
+    elseif ispow2(N)
         V = uinttype(Val(bitsize(U) ÷ 2))
         x_lo, x_hi = reinterpret(Tuple{V, V}, x % U)
         y_lo, y_hi = reinterpret(Tuple{V, V}, y)
         a_lo, a_hi = pext(x_lo, y_lo), pext(x_hi, y_hi)
-        return a_lo | (a_hi % U) << count_ones(y_lo)
+        a_lo | (a_hi % U) << count_ones(y_lo)
+    else
+        V = uinttype(Val(N))
+        pext(x % V, y % V) % U
     end
-    a = zero(y)
-    c = one(y)
-    while !iszero(y)
-        b = blsi(y)
-        y ⊻= b
-        a |= ifelse(iszero(b & x), zero(c), c)
-        c <<= 1
-    end
-    a
 end
 
 function unsafe_div(x::U, y::V) where {U <: Unsigned, V <: Unsigned}

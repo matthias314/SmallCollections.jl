@@ -123,15 +123,15 @@ ntuple(f, n) = Base.ntuple(f, n)
 @noinline overflowerror(msg) = throw(OverflowError(msg))
 @noinline boundserror(itr, n) = throw(BoundsError(itr, n))
 
-include("bits.jl")
-
 if Sys.ARCH in (:x86_64, :i686)
     include("arch/x86_init.jl")
 else
     const HAS_BEXTR = false
-    const HAS_PEXT = false
+    const HAS_PEXT = @static VERSION < v"1.14-" ? false : Base.@cpu_supports arm64 "sve-bitperm"
     const HAS_COMPRESS = false
 end
+
+include("bits.jl")
 
 include("mapstyle.jl")
 
