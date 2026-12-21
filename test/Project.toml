@@ -10,6 +10,8 @@ Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [sources]
 SmallCollections = {path = ".."}
+# upstream BitIntegers is broken for Julia 1.14, see rfourquet/BitIntegers.jl#62
+BitIntegers = {url = "https://github.com/matthias314/BitIntegers.jl", rev = "julia-1.14"}
 
 [compat]
 Unitful = "1"
