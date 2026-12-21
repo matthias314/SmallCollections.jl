@@ -17,6 +17,7 @@ The most extreme performance gain is with `SmallBitSet`, which can be 100x faste
 
 The full documentation for `SmallCollections` is available
 [here](https://matthias314.github.io/SmallCollections.jl/).
+The package was also presented in a [talk](https://www.youtube.com/watch?v=9BNrguTdkgU) at JuliaCon 2026.
 
 ## New types
 
